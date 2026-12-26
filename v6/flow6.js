@@ -1,0 +1,39 @@
+/* A liquid in a flat cut, computed while you play (we, 27.12.2026: "the milk flows in real time"): how fast and which way it runs at every point of a coarse grid (walls, a lid that rises, a jet, what is heavier sinks). What it carries (milk, foam) is painted by the graphics card on a fine picture, make6.js. No DOM here: node flow6.js tests it.
+   Flow(nx, ny, h): nx by ny squares of h metres; u and v live on the sides of the squares (so nothing leaks), s = 1 where there is liquid */
+(function (root) {
+  'use strict';
+  const Flow = (nx, ny, h) => {
+    const U = nx + 1, u = new Float32Array(U * ny), v = new Float32Array(nx * (ny + 1)), u2 = new Float32Array(u.length), v2 = new Float32Array(v.length), s = new Uint8Array(nx * ny), p = new Float32Array(nx * ny), src = new Float32Array(nx * ny), c = [new Float32Array(nx * ny), new Float32Array(nx * ny)], c2 = new Float32Array(nx * ny), w = new Float32Array(nx * ny);
+    const at = (A, W, H, x, y) => { x = x < 0 ? 0 : x > W - 1.001 ? W - 1.001 : x; y = y < 0 ? 0 : y > H - 1.001 ? H - 1.001 : y; const i = x | 0, j = y | 0, f = x - i, g = y - j, k = j * W + i; return (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + W] * (1 - f) + A[k + W + 1] * f) * g; };
+    const me = { nx, ny, h, u, v, s, src, c,
+      /* speed at a place, in metres from the corner of the grid */
+      ux: (x, y) => at(u, U, ny, x / h, y / h - .5), vy: (x, y) => at(v, nx, ny + 1, x / h - .5, y / h),
+      /* one step. lift(k): what pushes a square up or down (metres / s2); curl: how much small whirls are kept alive; lid: how fast the surface rises */
+      step(dt, o = {}) { const { lift, curl = 0, lid = 0, it = 24, calm = 0 } = o, q = Math.exp(-calm * dt); let i, j, k;
+        if (lift) for (j = 1; j < ny; j++) for (i = 0; i < nx; i++) { k = j * nx + i; if (s[k] && s[k - nx]) v[k] += dt * .5 * (lift(k) + lift(k - nx)); }
+        if (curl) { for (j = 1; j < ny - 1; j++) for (i = 1; i < nx - 1; i++) { k = j * nx + i; const a = j * U + i; w[k] = s[k] ? ((v[k + 1] + v[k + 1 + nx] - v[k - 1] - v[k - 1 + nx]) - (u[a + U] + u[a + U + 1] - u[a - U] - u[a - U + 1])) / (4 * h) : 0; }
+          for (j = 2; j < ny - 2; j++) for (i = 2; i < nx - 2; i++) { k = j * nx + i; if (!s[k]) continue; let gx = Math.abs(w[k + 1]) - Math.abs(w[k - 1]), gy = Math.abs(w[k + nx]) - Math.abs(w[k - nx]); const l = Math.hypot(gx, gy) + 1e-5; gx /= l; gy /= l; const f = curl * h * dt * w[k], a = j * U + i; u[a] += .5 * gy * f; u[a + 1] += .5 * gy * f; v[k] -= .5 * gx * f; v[k + nx] -= .5 * gx * f; } }
+        me.walls(lid);
+        /* no square may hold more or less than before: pressure pushes until it is so (src: what flows in at a square, 1 / s) */
+        for (let n = 0; n < it; n++) for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { k = j * nx + i; if (!s[k]) continue; const l = i > 0 ? s[k - 1] : 0, r = i < nx - 1 ? s[k + 1] : 0, b = j > 0 ? s[k - nx] : 0, t = j < ny - 1 ? s[k + nx] : 0, m = l + r + b + t; if (!m) continue; const a = j * U + i, d = (u[a + 1] - u[a] + v[k + nx] - v[k] - src[k] * h) * 1.85 / m; u[a] += l * d; u[a + 1] -= r * d; v[k] += b * d; v[k + nx] -= t * d; }
+        /* everything moves on with the liquid itself */
+        const D = dt / h; for (j = 0; j < ny; j++) for (i = 0; i <= nx; i++) { const a = j * U + i; if (i > 0 && i < nx && s[j * nx + i] && s[j * nx + i - 1]) { const V = .25 * (v[j * nx + i] + v[j * nx + i - 1] + v[(j + 1) * nx + i] + v[(j + 1) * nx + i - 1]); u2[a] = at(u, U, ny, i - D * u[a], j - D * V) * q; } else u2[a] = u[a]; }
+        for (j = 0; j <= ny; j++) for (i = 0; i < nx; i++) { k = j * nx + i; if (j > 0 && j < ny && s[k] && s[k - nx]) { const a = j * U + i, Q = .25 * (u[a] + u[a + 1] + u[a - U] + u[a - U + 1]); v2[k] = at(v, nx, ny + 1, i - D * Q, j - D * v[k]) * q; } else v2[k] = v[k]; }
+        u.set(u2); v.set(v2); for (const A of c) { for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { k = j * nx + i; if (!s[k]) { c2[k] = A[k]; continue; } const a = j * U + i; c2[k] = at(A, nx, ny, i - D * .5 * (u[a] + u[a + 1]), j - D * .5 * (v[k] + v[k + nx])); } A.set(c2); } },
+      walls(lid) { for (let j = 0; j < ny; j++) for (let i = 0; i <= nx; i++) if (i === 0 || i === nx || !s[j * nx + i] || !s[j * nx + i - 1]) u[j * U + i] = 0; for (let j = 0; j <= ny; j++) for (let i = 0; i < nx; i++) { const a = j < ny ? s[j * nx + i] : 0, b = j > 0 ? s[(j - 1) * nx + i] : 0; if (!a || !b) v[j * nx + i] = b && !a && j > 0 ? lid : 0; } },
+      /* push the liquid round (x, y) towards a speed; r: how far it reaches */
+      push(x, y, r, U_, V_, f = 1) { const R = Math.ceil(r / h) + 1, ci = x / h | 0, cj = y / h | 0; for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const k = j * nx + i; if (!s[k]) continue; const g = f * Math.exp(-(((i + .5) * h - x) ** 2 + ((j + .5) * h - y) ** 2) / (r * r)), a = j * U + i; u[a] += (U_ - u[a]) * g; v[k] += (V_ - v[k]) * g; } },
+      add(n, x, y, r, a) { const R = Math.ceil(r / h) + 1, ci = x / h | 0, cj = y / h | 0; for (let j = Math.max(0, cj - R); j <= Math.min(ny - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(nx - 1, ci + R); i++) { const k = j * nx + i; if (s[k]) c[n][k] = Math.min(1, c[n][k] + a * Math.exp(-(((i + .5) * h - x) ** 2 + ((j + .5) * h - y) ** 2) / (r * r))); } },
+      clear() { u.fill(0); v.fill(0); src.fill(0); c[0].fill(0); c[1].fill(0); },
+      /* the speeds as a picture for the graphics card, four numbers a square: u, v in the middle, the two loads */
+      out(T) { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, a = j * U + i, q = k * 4; T[q] = .5 * (u[a] + u[a + 1]); T[q + 1] = .5 * (v[k] + v[k + nx]); T[q + 2] = c[0][k]; T[q + 3] = c[1][k]; } } };
+    s.fill(1); return me; };
+  if (typeof module !== 'undefined' && require.main === module) {      /* node flow6.js */
+    const assert = require('node:assert'), f = Flow(60, 48, .0014), r = (i, j) => Math.hypot(i - 29.5, 0) < 27 && j < 40; for (let j = 0; j < 48; j++) for (let i = 0; i < 60; i++) f.s[j * 60 + i] = r(i, j) ? 1 : 0;
+    const t0 = performance.now(); let big = 0; for (let n = 0; n < 240; n++) { f.push(30 * f.h, 38 * f.h, .003, 0, -.5); f.add(0, 30 * f.h, 37 * f.h, .003, 1); f.step(1 / 60, { curl: 6, lift: k => -1.2 * f.c[0][k], calm: .3 }); for (const a of f.u) big = Math.max(big, Math.abs(a)); } const ms = (performance.now() - t0) / 240;
+    let div = 0, low = 0, all = 0, nan = 0; for (let j = 1; j < 39; j++) for (let i = 4; i < 56; i++) { const k = j * 60 + i, a = j * 61 + i; if (!f.s[k]) continue; div = Math.max(div, Math.abs(f.u[a + 1] - f.u[a] + f.v[k + 60] - f.v[k]) / f.h); if (Number.isNaN(f.u[a])) nan++; all += f.c[0][k]; if (j < 14) low += f.c[0][k]; }
+    assert(!nan && big < 3, 'it stays calm: ' + big); assert(all > 60, 'milk is in: ' + all); assert(low > 5, 'and it reached the bottom: ' + low); for (let i = 0; i < 60; i++) assert(f.v[i] === 0, 'nothing runs through the floor'); assert(f.v[41 * 60 + 30] === 0, 'nor above the lid');
+    const m0 = Math.abs(f.vy(30 * f.h, 20 * f.h)); for (let n = 0; n < 600; n++) f.step(1 / 60, { calm: 1.5 }); assert(Math.abs(f.vy(30 * f.h, 20 * f.h)) < Math.max(.02, m0), 'it comes to rest');
+    const g = Flow(48, 48, .0016); for (let j = 0; j < 48; j++) for (let i = 0; i < 48; i++) g.s[j * 48 + i] = Math.hypot(i - 23.5, j - 23.5) < 22 ? 1 : 0; let N = 0; g.s.forEach(q => { N += q; }); g.src.fill(-9 / N); g.src[24 * 48 + 24] += 9; for (let n = 0; n < 60; n++) g.step(1 / 60, {}); assert(g.ux(30 * g.h, 24.5 * g.h) > 1e-4 && g.ux(18 * g.h, 24.5 * g.h) < -1e-4, 'what is poured on top pushes outwards'); console.log('FLOW OK', ms.toFixed(2), 'ms a step'); }
+  root.Flow6 = Flow; if (typeof module !== 'undefined') module.exports = Flow;
+})(typeof window !== 'undefined' ? window : globalThis);

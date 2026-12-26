@@ -1,0 +1,45 @@
+/* Lisha, the counter: a sample that already works (we, 25.12.2026), until the café is really connected. What the guest orders lands here as a ticket, and what the staff taps the guest feels at once.
+   No server: both sides are this phone, or two windows of one browser (#desk opens the counter by itself). While it is on (S.desk) an order waits for a person and not for the clock.
+   An order here: dk it came to the counter, acc somebody took it, rdy when it should be ready, done, got handed over, ok an order for later was approved, hi the guest stands at the door, way he is on his way,
+   late minutes that were added, cof the next coffee is on us, cr the courier { n, t, m, at }, paid { name: 1 }, al his allergies, demo a made-up one that only fills the counter */
+(() => {
+  'use strict';
+  const { h, ico, sel, row, inp, box, ttl, par, go, sheet, shut, shutAll, draw, tick, nis, keep, day, hm, AL, SH } = P7, S = () => P7.S, A = () => P7.app, now = () => Date.now(), D = () => A().D().DISH;
+  const all = () => (S().orders || []).filter(o => o.dk && !o.off).concat(S().dm || []), find = id => all().find(o => o.id === id), later = o => !o.acc && o.when && o.when.t > now() + 45 * 6e4, open = o => !o.got && !(o.bye && !o.demo);
+  const name = o => o.bag && o.bag.gift || o.me && o.me.n || '', min = t => Math.max(0, Math.round((now() - t) / 6e4)), ago = t => min(t) < 1 ? 'עכשיו' : 'לפני ' + min(t) + ' דק׳';
+  /* every tap: change the order, keep it, and both sides draw themselves again */
+  const act = (id, f, k) => { const o = find(id); if (!o) return; f(o); keep(); tick(k || 'ok'); SH.forEach(draw); A().setState({}); };
+  const btn = (t, f, c) => h('button', { type: 'button', class: 'bt7 bx ' + (c || ''), tap: f }, t);
+
+  const courier = o => { let n = S().crn || '', t = S().crt || '', m = 15; sheet('courier', 'השליח', s => [box(inp('איך קוראים לשליח?', n, v => { n = v; }, { maxlength: 20 }), inp('הטלפון שלו', t, v => { t = v; }, { type: 'tel', maxlength: 14 })), box(ttl('עוד כמה זמן הוא מגיע?'), sel([10, 15, 20, 30, 45].map(x => [x + ' דקות', '', x]), v => v === m, v => { m = v; draw(s); }))], () => go('יצא לדרך', '', () => { S().crn = n.trim(); S().crt = t.replace(/[^\d+-]/g, ''); shut(); act(o.id, x => { x.done = now(); x.cr = { n: n.trim() || 'השליח', t: S().crt, m, at: now() }; }); })); };
+  const bon = o => { const w = Object.entries(P7.split(o.lines)), st = o.done ? 'ready' : o.acc ? 'cook' : 'new', left = Math.ceil(((o.rdy || 0) - now()) / 6e4), who = w.length > 1 || o.lines.some(l => l.o && l.o.w);
+    return h('article', { class: 'bn9 ' + st + (o.hi && !o.got ? ' hi' : ''), 'data-id': o.id }, h('header', null, h('b', null, String(o.no)), h('span', null, name(o)), h('time', null, ago(o.sent || o.at))),
+      o.al && o.al.length ? h('p', { class: 'al9' }, 'אלרגיה: ', P7.dots(o.al), h('small', null, 'מדבקה בצבע הזה על השקית ועל הכוס')) : null, o.hi ? h('p', { class: 'hi9' }, 'הלקוח ליד הדלת') : o.slow ? h('p', { class: 'wy9' }, 'הלקוח מאחר ב־' + o.slow + ' דקות') : o.way && !o.done ? h('p', { class: 'wy9' }, 'הלקוח בדרך' + (S().trv && !o.demo ? ', עוד ' + S().trv + ' דקות' : '')) : null,
+      h('ul', null, o.lines.map(l => h('li', null, P7.lineT(l), l.o && l.o.n ? h('em', null, l.o.n) : null))),
+      o.mode ? h('p', null, 'משלוח: ' + P7.adL(o.addr).join(' · ')) : o.sit ? h('p', null, 'לשולחן ' + o.sit) : null, P7.bagLines(o).map(t => h('p', { class: 'nx9' }, t)),
+      who ? h('div', { class: 'cg7' }, w.map(([n, ls]) => h('button', { type: 'button', class: 'ch7' + ((o.paid || {})[n] ? ' on' : ''), 'aria-pressed': String(!!(o.paid || {})[n]), tap: () => act(o.id, x => { x.paid = Object.assign({}, x.paid); x.paid[n] ? delete x.paid[n] : x.paid[n] = 1; }) }, n, h('small', null, (o.paid || {})[n] ? 'שילם' : nis(P7.total(ls)))))) : null,
+      later(o) ? h('div', { class: 'fo9' }, h('b', null, P7.whenT(o.when)), o.ok ? h('span', null, 'אושרה') : btn('לאשר', () => act(o.id, x => { x.ok = 1; }), 'on'))
+      : st === 'new' ? h('div', { class: 'fo9' }, h('span', null, 'לקבל. מוכן בעוד:'), h('div', { class: 'et9' }, [5, 10, 15, 20].map(m => btn(m + ' דק׳', () => act(o.id, x => { x.acc = now(); x.rdy = now() + m * 6e4; }), m === 10 ? 'on' : ''))))
+      : st === 'cook' ? h('div', { class: 'fo9' }, h('b', null, left > 0 ? 'עוד ' + left + ' דק׳' : 'הגיע הזמן'), h('div', { class: 'et9' }, btn('עוד 5 דק׳', () => act(o.id, x => { x.rdy = Math.max(now(), x.rdy) + 3e5; x.late = (x.late || 0) + 5; }, 'sel')), o.mode ? btn('יצא עם שליח', () => courier(o), 'on') : btn('מוכן', () => act(o.id, x => { x.done = now(); }), 'on')))
+      : h('div', { class: 'fo9' }, h('span', null, o.drop ? o.pic ? 'נמסר, ויש תמונה' : 'נמסר' : o.mode ? (o.cr ? o.cr.n + ' בדרך' : 'בדרך') : o.sit ? 'מחכה לשולחן ' + o.sit : 'מחכה על הדלפק'), o.mode && !o.drop ? h('div', { class: 'et9' }, btn('המסך של השליח', () => P7.courier(o)), btn('נמסר', () => act(o.id, x => { x.got = now(); }), 'on')) : btn('נמסר', () => act(o.id, x => { x.got = now(); }), 'on'))); };
+
+  /* made-up orders, so that the counter looks like a real noon. They touch nothing of the guest's */
+  const MADE = [['נועה', [[0, 5, 1], [4, 2, 1]]], ['יואב', [[1, 4, 1, 1], [5, 1, 2]]], ['תמר', [[2, 3, 1], [3, 1, 1]]], ['עידו', [[0, 7, 1], [5, 0, 1]]], ['מאיה', [[3, 2, 2], [4, 4, 1]]]];
+  const made = () => { const n = (S().dmn || 0) % MADE.length, [w, ls] = MADE[n], t = now(); S().dmn = n + 1; S().dm = [{ id: t, no: 1100 + n, at: t, sent: t, dk: 1, demo: 1, me: { n: w }, bag: {}, way: n === 1 ? 1 : 0, al: n === 3 ? ['e'] : [], lines: ls.map(([c, i, q, b]) => ({ c, i, qty: q, dk: 0, big: !!b, ex: [], key: c + '-' + i })) }, ...(S().dm || []).filter(open)].slice(0, 6); keep(); if (window.Snd) Snd.play('bell'); SH.forEach(draw); };
+  const busy = v => { const t = Object.assign({ out: [], case: {}, free: null, busy: 0 }, P7.today()); t.busy = t.busy === v ? 0 : v; t.d = day(); S().staff = t; keep(); if (P7.live2) P7.live2(); SH.forEach(draw); A().setState({}); };
+  const things = (k, t, f) => { const l = (S()[k] || []).filter(x => !x.used); return l.length ? box(ttl(t), l.map(x => h('div', { class: 'cs8' }, h('span', null, f(x)), btn(k === 'cups' ? 'נמסר' : k === 'calls' ? 'טופל' : x.ok ? 'אושר' : 'לאשר', () => { if (k !== 'evs') x.used = 1; else x.ok = x.ok ? 0 : 1; keep(); tick('ok'); SH.forEach(draw); }, x.ok ? '' : 'on')))) : null; };
+  let seen = 0, thx = 0;
+  P7.desk = () => { if (!S().desk) { S().desk = 1; keep(); } seen = all().length; const s = sheet('desk', 'הדלפק', () => { const L = all().filter(open), hot = L.filter(o => !later(o)).sort((a, b) => !!a.done - !!b.done || a.at - b.at), cold = L.filter(later).sort((a, b) => a.when.t - b.when.t), love = (S().orders || []).filter(o => o.thx).length;
+      return [h('p', { class: 'nt9' }, 'זה מסך לדוגמה. מה שמזמינים בטלפון הזה מגיע לכאן, ומה שלוחצים כאן קורה אצל הלקוח.'), box(ttl('כמה עמוס?'), sel([['רגוע', '', 1], ['רגיל', '', 2], ['עמוס', '', 3]], x => P7.today().busy === x, busy)),
+        hot.length ? h('div', { class: 'bs9' }, hot.map(bon)) : box(par('אין הזמנות עכשיו. הזמנה חדשה תופיע כאן עם פעמון.')), cold.length ? [h('h3', { class: 'hh9' }, 'להמשך'), h('div', { class: 'bs9' }, cold.map(bon))] : null,
+        things('calls', 'בקשות מהשולחנות', x => x.t), things('evs', 'אירוח ומשרדים', x => x.t), things('cups', 'קפה לחבר', x => x.no + ' · ' + D()[4][x.c].n + (x.n ? ' ל' + x.n : '')),
+        box(love ? row('תודות מלקוחות', String(love), () => P7.hearts(), 'heart') : null, row('מה יש היום, מה נגמר, אילו שולחנות פנויים', '', () => P7.staff()), row('להוסיף הזמנה לדוגמה', '', made)),
+        h('button', { type: 'button', class: 'lk7', tap: () => { S().desk = 0; S().dm = S().evs = S().cups = S().calls = null; (S().orders || []).forEach(o => { if (o.dk && !o.got) { o.dk = 0; } }); keep(); shutAll(); A().toast('הדוגמה כבויה'); } }, 'לכבות את הדוגמה')]; },
+    () => go('לצד של הלקוח', '', () => { shutAll(); if (P7.cur()) setTimeout(() => P7.track(), 250); }, 'soft7'), { cls: 'wide7 desk7' });
+    /* minutes pass, and orders come from the other window too */
+    clearInterval(P7.dkT); P7.dkT = setInterval(() => { if (s.to || !s.el.isConnected) return clearInterval(P7.dkT); const n = all().length, l = (S().orders || []).filter(o => o.thx).length; if (n > seen && window.Snd) Snd.play('bell'); if (l > thx && seen) P7.hearts(); seen = n; thx = l; draw(s); }, 3000); thx = (S().orders || []).filter(o => o.thx).length; };
+  /* a tray, a party, an office account, a coffee for a friend: with the sample on they come here as well */
+  P7.toDesk = (k, x) => { if (!S().desk) return ''; const no = 4000 + (now() / 1e3 | 0) % 5999; S()[k] = [...(S()[k] || []), Object.assign({ at: now(), no }, x)].slice(-12); keep(); return String(no); };
+  addEventListener('storage', e => { if (e.key === 'lisha-plus' && e.newValue && (S().desk || /"desk":1/.test(e.newValue))) P7.sync(e.newValue); });
+  const boot = () => { if (!P7.app || P7.app.state.prt !== 2) return setTimeout(boot, 400); P7.desk(); }; if (location.hash === '#desk') boot();
+})();
